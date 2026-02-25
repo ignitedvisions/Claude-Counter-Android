@@ -76,8 +76,17 @@ class UsagePollingService : Service() {
         }.start()
     }
 
+    /**
+     * Detects a genuine window reset. The API's resets_at is a sliding window that
+     * moves forward with every new message, so we can't simply compare timestamps.
+     * A real reset occurs when:
+     *   1. We had a previous reset time recorded, AND
+     *   2. That previous reset time is now in the past (the old window expired), AND
+     *   3. The new reset time is different (a brand-new window has started).
+     */
     private fun checkAndNotifyReset(prevResetsAt: Long, newResetsAt: Long, isWeekly: Boolean) {
-        if (prevResetsAt > 0L && newResetsAt > prevResetsAt) {
+        val now = System.currentTimeMillis()
+        if (prevResetsAt > 0L && now > prevResetsAt && newResetsAt != prevResetsAt) {
             if (isWeekly) {
                 NotificationHelper.notifyWeeklyReset(this)
                 Log.d(tag, "Weekly window reset detected")
