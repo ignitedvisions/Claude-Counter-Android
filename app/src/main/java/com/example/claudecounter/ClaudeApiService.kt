@@ -24,7 +24,8 @@ object ClaudeApiService {
 
     data class UsageData(
         val fiveHour: UsageWindow?,
-        val sevenDay: UsageWindow?
+        val sevenDay: UsageWindow?,
+        val sevenDaySonnet: UsageWindow?
     )
 
     data class UsageResult(
@@ -80,14 +81,15 @@ object ClaudeApiService {
      * Parses the raw JSON from the usage endpoint into [UsageData].
      * Handles various possible JSON structures from Claude's API.
      */
-    private fun parseUsageData(json: JSONObject): UsageData {
+    internal fun parseUsageData(json: JSONObject): UsageData {
         // API returns "five_hour" and "seven_day" objects
         val fiveHour = parseWindow(json, "five_hour")
         val sevenDay = parseWindow(json, "seven_day")
-        return UsageData(fiveHour = fiveHour, sevenDay = sevenDay)
+        val sevenDaySonnet = parseWindow(json, "seven_day_sonnet")
+        return UsageData(fiveHour = fiveHour, sevenDay = sevenDay, sevenDaySonnet = sevenDaySonnet)
     }
 
-    private fun parseWindow(json: JSONObject, key: String): UsageWindow? {
+    internal fun parseWindow(json: JSONObject, key: String): UsageWindow? {
         val obj = json.optJSONObject(key) ?: return null
         // "utilization" might be a direct percentage field
         val utilization = obj.optDouble("utilization", -1.0).takeIf { it >= 0 }
@@ -98,7 +100,7 @@ object ClaudeApiService {
                 if (limit > 0) (used / limit * 100.0) else 0.0
             }
         val resetsAt = obj.optString("resets_at", "")
-        return if (resetsAt.isNotBlank() || utilization >= 0) {
+        return if (resetsAt.isNotBlank() || utilization > 0.0) {
             UsageWindow(utilization = utilization, resetsAt = resetsAt)
         } else null
     }

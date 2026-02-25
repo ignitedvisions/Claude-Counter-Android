@@ -99,6 +99,7 @@ private val AccentPurple = Color(0xFF7C5CFC)
 private val AccentBlue = Color(0xFF4A90D9)
 private val SessionColor = Color(0xFF7C5CFC)
 private val WeeklyColor = Color(0xFF4A90D9)
+private val SonnetColor = Color(0xFFD97706)
 private val WarningColor = Color(0xFFFF6B6B)
 private val TextPrimary = Color(0xFFF0EEF8)
 private val TextSecondary = Color(0xFF9B99AE)
@@ -241,6 +242,18 @@ private fun MainScreen(
                 now = now,
                 accentColor = WeeklyColor
             )
+
+            // Sonnet Card
+            if (usageState.sonnetResetsAt > 0L || usageState.sonnetUtilization > 0.0) {
+                UsageCard(
+                    title = "Sonnet",
+                    subtitle = "7-day window",
+                    utilization = usageState.sonnetUtilization,
+                    resetsAtMs = usageState.sonnetResetsAt,
+                    now = now,
+                    accentColor = SonnetColor
+                )
+            }
 
             Spacer(Modifier.weight(1f))
 

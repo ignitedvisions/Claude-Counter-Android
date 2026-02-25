@@ -128,6 +128,18 @@ class UsagePollingService : Service() {
             val weeklyTime = data.sevenDay?.resetsAt?.let { formatCountdown(it) } ?: ""
             customView.setTextViewText(R.id.weekly_time, weeklyTime)
 
+            // Sonnet row
+            val hasSonnet = data.sevenDaySonnet != null && (data.sevenDaySonnet.resetsAt.isNotBlank() || data.sevenDaySonnet.utilization > 0.0)
+            if (hasSonnet) {
+                customView.setViewVisibility(R.id.sonnet_row, android.view.View.VISIBLE)
+                val sonnetPct = data.sevenDaySonnet!!.utilization
+                customView.setProgressBar(R.id.sonnet_progress, 1000, (sonnetPct * 10).toInt(), false)
+                customView.setTextViewText(R.id.sonnet_pct, "${"%.0f".format(sonnetPct)}%")
+                val sonnetTime = data.sevenDaySonnet.resetsAt.let { formatCountdown(it) }
+                customView.setTextViewText(R.id.sonnet_time, sonnetTime)
+            } else {
+                customView.setViewVisibility(R.id.sonnet_row, android.view.View.GONE)
+            }
             builder.setCustomContentView(customView)
                 .setCustomBigContentView(customView)
                 .setStyle(NotificationCompat.DecoratedCustomViewStyle())
