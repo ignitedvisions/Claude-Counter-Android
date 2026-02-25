@@ -30,6 +30,9 @@ class SessionManager private constructor(context: Context) {
         // 7-day window
         val weeklyUtilization: Double = 0.0,
         val weeklyResetsAt: Long = 0L,
+        // 7-day sonnet window
+        val sonnetUtilization: Double = 0.0,
+        val sonnetResetsAt: Long = 0L,
         val lastFetchTime: Long = 0L
     ) {
         val isLoggedIn: Boolean get() = orgId != null && sessionCookie != null
@@ -72,6 +75,8 @@ class SessionManager private constructor(context: Context) {
         private set
     var lastWeeklyResetsAt: Long = prefs.getLong(KEY_WEEKLY_RESETS_AT, 0L)
         private set
+    var lastSonnetResetsAt: Long = prefs.getLong(KEY_SONNET_RESETS_AT, 0L)
+        private set
 
     fun updateUsage(data: ClaudeApiService.UsageData) {
         val sessionUtil = data.fiveHour?.utilization ?: _usageState.value.sessionUtilization
@@ -80,25 +85,30 @@ class SessionManager private constructor(context: Context) {
         val weeklyUtil = data.sevenDay?.utilization ?: _usageState.value.weeklyUtilization
         val weeklyResets = data.sevenDay?.resetsAt?.let { parseIso8601(it) }
             ?: _usageState.value.weeklyResetsAt
+        val sonnetUtil = data.sevenDaySonnet?.utilization ?: _usageState.value.sonnetUtilization
+        val sonnetResets = data.sevenDaySonnet?.resetsAt?.let { parseIso8601(it) }
+            ?: _usageState.value.sonnetResetsAt
         val now = System.currentTimeMillis()
-
         // Remember previous for rollover detection
         lastSessionResetsAt = _usageState.value.sessionResetsAt
         lastWeeklyResetsAt = _usageState.value.weeklyResetsAt
-
+        lastSonnetResetsAt = _usageState.value.sonnetResetsAt
         prefs.edit()
             .putFloat(KEY_SESSION_UTIL, sessionUtil.toFloat())
             .putLong(KEY_SESSION_RESETS_AT, sessionResets)
             .putFloat(KEY_WEEKLY_UTIL, weeklyUtil.toFloat())
             .putLong(KEY_WEEKLY_RESETS_AT, weeklyResets)
+            .putFloat(KEY_SONNET_UTIL, sonnetUtil.toFloat())
+            .putLong(KEY_SONNET_RESETS_AT, sonnetResets)
             .putLong(KEY_LAST_FETCH_TIME, now)
             .apply()
-
         _usageState.value = _usageState.value.copy(
             sessionUtilization = sessionUtil,
             sessionResetsAt = sessionResets,
             weeklyUtilization = weeklyUtil,
             weeklyResetsAt = weeklyResets,
+            sonnetUtilization = sonnetUtil,
+            sonnetResetsAt = sonnetResets,
             lastFetchTime = now
         )
     }
@@ -112,6 +122,8 @@ class SessionManager private constructor(context: Context) {
         sessionResetsAt = prefs.getLong(KEY_SESSION_RESETS_AT, 0L),
         weeklyUtilization = prefs.getFloat(KEY_WEEKLY_UTIL, 0f).toDouble(),
         weeklyResetsAt = prefs.getLong(KEY_WEEKLY_RESETS_AT, 0L),
+        sonnetUtilization = prefs.getFloat(KEY_SONNET_UTIL, 0f).toDouble(),
+        sonnetResetsAt = prefs.getLong(KEY_SONNET_RESETS_AT, 0L),
         lastFetchTime = prefs.getLong(KEY_LAST_FETCH_TIME, 0L)
     )
 
@@ -124,6 +136,8 @@ class SessionManager private constructor(context: Context) {
         private const val KEY_WEEKLY_UTIL = "weekly_util"
         private const val KEY_WEEKLY_RESETS_AT = "weekly_resets_at"
         private const val KEY_LAST_FETCH_TIME = "last_fetch_time"
+        private const val KEY_SONNET_UTIL = "sonnet_util"
+        private const val KEY_SONNET_RESETS_AT = "sonnet_resets_at"
 
         fun parseIso8601(text: String): Long = try {
             java.time.OffsetDateTime.parse(text).toInstant().toEpochMilli()
