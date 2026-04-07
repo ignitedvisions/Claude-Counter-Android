@@ -30,7 +30,8 @@ object ClaudeApiService {
     data class UsageResult(
         val success: Boolean,
         val data: UsageData? = null,
-        val errorMessage: String? = null
+        val errorMessage: String? = null,
+        val isApiBlocked: Boolean = false
     )
 
     // ── Fetch ────────────────────────────────────────────────────────────────
@@ -66,7 +67,15 @@ object ClaudeApiService {
                 val errBody = connection.errorStream
                     ?.bufferedReader()?.use(BufferedReader::readText) ?: ""
                 Log.w(TAG, "HTTP $responseCode: $errBody")
-                UsageResult(success = false, errorMessage = "HTTP $responseCode")
+                if (responseCode == 403) {
+                    UsageResult(
+                        success = false,
+                        errorMessage = "API access restricted by Anthropic",
+                        isApiBlocked = true
+                    )
+                } else {
+                    UsageResult(success = false, errorMessage = "HTTP $responseCode")
+                }
             }
         } catch (e: Exception) {
             Log.e(TAG, "fetchUsage error", e)

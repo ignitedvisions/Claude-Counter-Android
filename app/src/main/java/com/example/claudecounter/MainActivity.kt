@@ -72,9 +72,11 @@ class MainActivity : ComponentActivity() {
                 val usageState by viewModel.usageState.collectAsStateWithLifecycle()
 
                 if (usageState.isLoggedIn) {
-                    // Ensure polling service is running
-                    LaunchedEffect(Unit) {
-                        startForegroundService(Intent(this@MainActivity, UsagePollingService::class.java))
+                    // Only start polling service if API is not known to be blocked
+                    if (!usageState.isApiBlocked) {
+                        LaunchedEffect(Unit) {
+                            startForegroundService(Intent(this@MainActivity, UsagePollingService::class.java))
+                        }
                     }
                     MainScreen(
                         usageState = usageState,
@@ -220,6 +222,11 @@ private fun MainScreen(
                 }
             }
 
+            // API Blocked Banner
+            if (usageState.isApiBlocked) {
+                ApiBlockedBanner()
+            }
+
             Spacer(Modifier.height(4.dp))
 
             // Session Card
@@ -229,7 +236,8 @@ private fun MainScreen(
                 utilization = usageState.sessionUtilization,
                 resetsAtMs = usageState.sessionResetsAt,
                 now = now,
-                accentColor = SessionColor
+                accentColor = SessionColor,
+                isStale = usageState.isApiBlocked
             )
 
             // Weekly Card
@@ -239,7 +247,8 @@ private fun MainScreen(
                 utilization = usageState.weeklyUtilization,
                 resetsAtMs = usageState.weeklyResetsAt,
                 now = now,
-                accentColor = WeeklyColor
+                accentColor = WeeklyColor,
+                isStale = usageState.isApiBlocked
             )
 
             Spacer(Modifier.weight(1f))
@@ -248,8 +257,21 @@ private fun MainScreen(
             if (usageState.lastFetchTime > 0L) {
                 val fmt = SimpleDateFormat("h:mm:ss a", Locale.getDefault())
                 Text(
-                    "Last updated: ${fmt.format(Date(usageState.lastFetchTime))}",
-                    color = TextSecondary,
+                    text = if (usageState.isApiBlocked) "Last successful update: ${fmt.format(Date(usageState.lastFetchTime))}"
+                           else "Last updated: ${fmt.format(Date(usageState.lastFetchTime))}",
+                    color = if (usageState.isApiBlocked) WarningColor.copy(alpha = 0.7f) else TextSecondary,
+                    fontSize = 12.sp,
+                    modifier = Modifier.fillMaxWidth(),
+                    textAlign = TextAlign.Center
+                )
+                Spacer(Modifier.height(4.dp))
+            }
+
+            // Error message (non-blocked errors)
+            if (!usageState.isApiBlocked && usageState.lastError != null) {
+                Text(
+                    text = "⚠ ${usageState.lastError}",
+                    color = WarningColor.copy(alpha = 0.8f),
                     fontSize = 12.sp,
                     modifier = Modifier.fillMaxWidth(),
                     textAlign = TextAlign.Center
@@ -270,6 +292,55 @@ private fun MainScreen(
     }
 }
 
+// ─── API Blocked Banner ──────────────────────────────────────────────────────
+
+@Composable
+private fun ApiBlockedBanner() {
+    Surface(
+        shape = RoundedCornerShape(16.dp),
+        color = WarningColor.copy(alpha = 0.10f),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Text("⚠️", fontSize = 18.sp)
+                Text(
+                    "API Access Restricted",
+                    color = WarningColor,
+                    fontWeight = FontWeight.SemiBold,
+                    fontSize = 15.sp
+                )
+            }
+            Text(
+                "Anthropic has blocked third-party API access as of April 2026. " +
+                "Background usage tracking is no longer available.",
+                color = TextSecondary,
+                fontSize = 13.sp,
+                lineHeight = 18.sp
+            )
+            Spacer(Modifier.height(2.dp))
+            Surface(
+                shape = RoundedCornerShape(10.dp),
+                color = AccentPurple.copy(alpha = 0.12f)
+            ) {
+                Text(
+                    text = "💡 Use the Claude Counter browser extension instead for real-time tracking",
+                    color = AccentPurple,
+                    fontSize = 12.sp,
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                    lineHeight = 16.sp
+                )
+            }
+        }
+    }
+}
+
 // ─── Usage Card ─────────────────────────────────────────────────────────────
 
 @Composable
@@ -279,11 +350,13 @@ private fun UsageCard(
     utilization: Double,
     resetsAtMs: Long,
     now: Long,
-    accentColor: Color
+    accentColor: Color,
+    isStale: Boolean = false
 ) {
     val fraction = (utilization / 100.0).coerceIn(0.0, 1.0).toFloat()
     val isWarning = utilization >= 90.0
     val barColor = if (isWarning) WarningColor else accentColor
+    val cardAlpha = if (isStale) 0.5f else 1.0f
 
     val animatedFraction by animateFloatAsState(
         targetValue = fraction,
@@ -295,7 +368,7 @@ private fun UsageCard(
         shape = RoundedCornerShape(20.dp),
         color = CardBackground,
         tonalElevation = 0.dp,
-        modifier = Modifier.fillMaxWidth()
+        modifier = Modifier.fillMaxWidth().alpha(cardAlpha)
     ) {
         Column(modifier = Modifier.padding(20.dp)) {
             Row(

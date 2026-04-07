@@ -56,12 +56,19 @@ class UsagePollingService : Service() {
         val orgId = sessionManager.orgId ?: return
         val cookie = sessionManager.sessionCookie ?: return
 
+        // Don't poll if we already know the API is blocked
+        if (sessionManager.usageState.value.isApiBlocked) {
+            Log.d(tag, "API blocked, skipping poll")
+            return
+        }
+
         Thread {
             val result = ClaudeApiService.fetchUsage(orgId, cookie)
             if (result.success && result.data != null) {
                 val prevSessionReset = sessionManager.lastSessionResetsAt
                 val prevWeeklyReset = sessionManager.lastWeeklyResetsAt
 
+                sessionManager.clearError()
                 sessionManager.updateUsage(result.data)
 
                 val newSessionReset = sessionManager.usageState.value.sessionResetsAt
@@ -72,6 +79,11 @@ class UsagePollingService : Service() {
 
                 // Refresh persistent notification with latest usage
                 updateForegroundNotification(result.data)
+            } else if (result.isApiBlocked) {
+                Log.w(tag, "API blocked (403) — stopping polling")
+                sessionManager.setApiBlocked(true, result.errorMessage)
+                handler.removeCallbacks(pollRunnable)
+                updateForegroundNotificationBlocked()
             }
         }.start()
     }
@@ -143,6 +155,24 @@ class UsagePollingService : Service() {
     private fun updateForegroundNotification(data: ClaudeApiService.UsageData) {
         val nm = getSystemService(NOTIFICATION_SERVICE) as NotificationManager
         nm.notify(FOREGROUND_NOTIFICATION_ID, buildForegroundNotification(data))
+    }
+
+    private fun updateForegroundNotificationBlocked() {
+        val openIntent = PendingIntent.getActivity(
+            this, 0,
+            Intent(this, MainActivity::class.java),
+            PendingIntent.FLAG_IMMUTABLE
+        )
+        val notif = NotificationCompat.Builder(this, NotificationHelper.CHANNEL_FOREGROUND)
+            .setSmallIcon(R.drawable.ic_notification)
+            .setContentIntent(openIntent)
+            .setOngoing(true)
+            .setSilent(true)
+            .setContentTitle("Claude Counter")
+            .setContentText("API restricted — use browser extension instead")
+            .build()
+        val nm = getSystemService(NOTIFICATION_SERVICE) as NotificationManager
+        nm.notify(FOREGROUND_NOTIFICATION_ID, notif)
     }
 
     private fun formatCountdown(isoResetTime: String): String {

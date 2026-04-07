@@ -30,7 +30,9 @@ class SessionManager private constructor(context: Context) {
         // 7-day window
         val weeklyUtilization: Double = 0.0,
         val weeklyResetsAt: Long = 0L,
-        val lastFetchTime: Long = 0L
+        val lastFetchTime: Long = 0L,
+        val isApiBlocked: Boolean = false,
+        val lastError: String? = null
     ) {
         val isLoggedIn: Boolean get() = orgId != null && sessionCookie != null
     }
@@ -103,6 +105,30 @@ class SessionManager private constructor(context: Context) {
         )
     }
 
+    // ---- Error state ----
+
+    fun setApiBlocked(blocked: Boolean, errorMessage: String? = null) {
+        prefs.edit()
+            .putBoolean(KEY_API_BLOCKED, blocked)
+            .putString(KEY_LAST_ERROR, errorMessage)
+            .apply()
+        _usageState.value = _usageState.value.copy(
+            isApiBlocked = blocked,
+            lastError = errorMessage
+        )
+    }
+
+    fun clearError() {
+        prefs.edit()
+            .putBoolean(KEY_API_BLOCKED, false)
+            .remove(KEY_LAST_ERROR)
+            .apply()
+        _usageState.value = _usageState.value.copy(
+            isApiBlocked = false,
+            lastError = null
+        )
+    }
+
     // ---- Internal helpers ----
 
     private fun loadUsageState(): UsageState = UsageState(
@@ -112,7 +138,9 @@ class SessionManager private constructor(context: Context) {
         sessionResetsAt = prefs.getLong(KEY_SESSION_RESETS_AT, 0L),
         weeklyUtilization = prefs.getFloat(KEY_WEEKLY_UTIL, 0f).toDouble(),
         weeklyResetsAt = prefs.getLong(KEY_WEEKLY_RESETS_AT, 0L),
-        lastFetchTime = prefs.getLong(KEY_LAST_FETCH_TIME, 0L)
+        lastFetchTime = prefs.getLong(KEY_LAST_FETCH_TIME, 0L),
+        isApiBlocked = prefs.getBoolean(KEY_API_BLOCKED, false),
+        lastError = prefs.getString(KEY_LAST_ERROR, null)
     )
 
     companion object {
@@ -124,6 +152,8 @@ class SessionManager private constructor(context: Context) {
         private const val KEY_WEEKLY_UTIL = "weekly_util"
         private const val KEY_WEEKLY_RESETS_AT = "weekly_resets_at"
         private const val KEY_LAST_FETCH_TIME = "last_fetch_time"
+        private const val KEY_API_BLOCKED = "api_blocked"
+        private const val KEY_LAST_ERROR = "last_error"
 
         fun parseIso8601(text: String): Long = try {
             java.time.OffsetDateTime.parse(text).toInstant().toEpochMilli()

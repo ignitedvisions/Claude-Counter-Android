@@ -23,7 +23,12 @@ class UsageViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch(Dispatchers.IO) {
             val result = ClaudeApiService.fetchUsage(orgId, cookie)
             if (result.success && result.data != null) {
+                sessionManager.clearError()
                 sessionManager.updateUsage(result.data)
+            } else if (result.isApiBlocked) {
+                sessionManager.setApiBlocked(true, result.errorMessage)
+            } else {
+                sessionManager.setApiBlocked(false, result.errorMessage)
             }
         }
     }
